@@ -4,7 +4,7 @@ Guide for AI assistants working on this repository.
 
 ## Project overview
 
-**庄家收筹雷达 (Accumulation Radar)** — a Binance USDT-perp scanner that detects whale-accumulation patterns (long sideways + low volume + OI anomalies + negative funding) and pushes three-strategy scored reports to Telegram.
+**Accumulation Radar** — a Binance USDT-perp scanner that detects whale-accumulation patterns (long sideways + low volume + OI anomalies + negative funding) and pushes three-strategy scored reports to Telegram.
 
 Core thesis:
 - Long sideways + low volume = whales accumulating.
@@ -17,7 +17,7 @@ Core thesis:
 
 ```
 accumulation_radar.py   # all logic, ~1056 lines
-README.md               # user-facing docs (Chinese)
+README.md               # user-facing docs
 .env.example            # TG_BOT_TOKEN, TG_CHAT_ID template
 .env.oi                 # actual secrets (gitignored) — note the .oi suffix
 accumulation.db         # SQLite state (gitignored, created at runtime)
@@ -73,15 +73,15 @@ Don't treat these as arbitrary — they encode the trading thesis.
 
 ## Three-strategy scoring (lines 798–1050)
 
-Each strategy is scored independently; overlaps become "💡 值得关注" highlights.
+Each strategy is scored independently; overlaps become "💡 Notable" highlights.
 
 | Strategy | Weights | Filters |
 |---|---|---|
-| 追多 (chase) | pure funding-rate ranking | price >+3%, funding <0, 24h vol >$1M |
-| 综合 (combined) | Funding 25 / Mcap 25 / Sideways 25 / OI 25 = 100 | — |
-| 埋伏 (ambush) | Mcap 35 / OI 30 / Sideways 20 / Funding 15 = 100 | pool-only, gain <50% |
+| Chase | pure funding-rate ranking | price >+3%, funding <0, 24h vol >$1M |
+| Combined | Funding 25 / Mcap 25 / Sideways 25 / OI 25 = 100 | — |
+| Ambush | Mcap 35 / OI 30 / Sideways 20 / Funding 15 = 100 | pool-only, gain <50% |
 
-Funding-trend icons (`🔥加速 / ⬇️变负 / ⬆️回升`) come from the last 5 funding rates at lines 805–813.
+Funding-trend icons (`🔥Accel / ⬇️TurnNeg / ⬆️Rising`) come from the last 5 funding rates at lines 805–813. The `"Accel" in trend` check at line 1014 drives the "shorts piling in" highlight — keep the label stable.
 
 ## Data sources (all free, no API key)
 
@@ -96,14 +96,14 @@ Funding-trend icons (`🔥加速 / ⬇️变负 / ⬆️回升`) come from the l
 
 ## SQLite schema (`accumulation.db`)
 
-- `watchlist(symbol PK, coin, added_date, sideways_days, range_pct, avg_vol, low_price, high_price, current_price, score, status, last_oi_alert, notes)` — status ∈ `watching / 放量启动 / 开始放量 / 收筹中 / removed`.
+- `watchlist(symbol PK, coin, added_date, sideways_days, range_pct, avg_vol, low_price, high_price, current_price, score, status, last_oi_alert, notes)` — status ∈ `watching / 🔥Breakout / ⚡Warming / 💤Accumulating / removed`. Note: `build_pool_report()` and the OI-scan candidate selection do substring checks on `"Breakout"`, `"Warming"`, `"Accumulating"` — if you rename a status, update those checks in lockstep.
 - `alerts(id, symbol, alert_type, alert_time, price, oi_delta_pct, vol_ratio, details)`.
 
 `INSERT OR REPLACE` on `watchlist` — re-running `pool` overwrites. **No historical trend tracking** despite the `alerts` table existing.
 
 ## Conventions
 
-- **Chinese-first comments** describe business logic; English names for code symbols. Don't translate existing comments unless asked.
+- **English throughout** — comments, prints, Telegram output. Keep the domain glossary consistent with the code and README: **Chase / Combined / Ambush** for the three strategies, **Dark Flow** for OI-up-price-flat, **Notable** for the highlights section, **Heat board** for the CG+volume-surge table.
 - **Emojis are load-bearing**, not decoration: `🔥` breakout/hot, `⚡` OI surge, `💤` sideways, `🧊` negative funding, `💎` low mcap, `🎯` ambush/dark flow. Preserve them in output.
 - **Timezone**: always `datetime.now(timezone(timedelta(hours=8)))` (Beijing, UTC+8). Don't introduce `datetime.utcnow()` or naive `datetime.now()`.
 - **Rate-limit hygiene**: `api_get()` does retries; scan loops also sleep 0.3–0.5 s every 10 calls. Don't parallelize without explicit throttling — Binance 429s are common at full-market scan scale.
@@ -115,7 +115,7 @@ Funding-trend icons (`🔥加速 / ⬇️变负 / ⬆️回升`) come from the l
 
 - **Don't add runtime dependencies.** `requests` + stdlib is the whole surface area.
 - **Slope filter (line 192)**: cumulative move must stay within ±20% to qualify as sideways. Removing it re-admits trending coins into the accumulation pool.
-- **Dark-flow detection (lines 898–899, 1030–1031)**: OI up + |price change| <5% over 6 h. Tweaks here change which coins surface as 🎯暗流 — the project's signature signal.
+- **Dark-flow detection (lines 898–899, 1030–1031)**: OI up + |price change| <5% over 6 h. Tweaks here change which coins surface as 🎯Dark Flow — the project's signature signal.
 - **`oi` mode requires a populated watchlist.** Don't collapse the `pool` / `oi` separation into a single pass.
 - The `alerts` table exists but reports are built from in-memory scans. Don't assume past data is queryable.
 
